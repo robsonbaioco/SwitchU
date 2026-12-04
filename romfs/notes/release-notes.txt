@@ -1,14 +1,8 @@
-Restoring settings
-- After a CNX pack update, HOME no longer waits on a black screen while the settings come back from the backup: a progress screen shows how much is left. Don't turn the console off.
-- Downloaded artwork comes back afterwards, with HOME already open.
-- The backup leaves out caches SwitchU rebuilds on its own, so it is much smaller.
-
-The launcher still has to be turned back on in SwitchU Manager after a pack update.
+HOME recovery
+- If HOME closes unexpectedly while a game is suspended, it comes back by itself; the game stays suspended.
+- A graphics fault makes the menu exit cleanly and restart, instead of crashing on the spot.
 --pt-BR--
 
-Restaurando as configurações
-- Depois de atualizar o pacote CNX, o HOME não fica mais numa tela preta enquanto as configurações voltam do backup: uma tela de progresso mostra quanto falta. Não desligue o console.
-- As artes baixadas voltam depois, com o HOME já aberto.
-- O backup deixa de fora caches que o SwitchU refaz sozinho, e ficou bem menor.
-
-O launcher ainda precisa ser reativado no SwitchU Manager depois de atualizar o pacote.
+Recuperação do HOME
+- Se o HOME fechar sem querer com um jogo suspenso, ele volta sozinho; o jogo continua suspenso.
+- Uma falha gráfica faz o menu fechar direito e reabrir, em vez de cair na hora.

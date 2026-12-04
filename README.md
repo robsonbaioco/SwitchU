@@ -308,7 +308,7 @@ Raw-tick hardware traces of launch and HOME-return can be summarized with
 
 ## Known issues
 
-As of 2.16.1. Each one is tracked as an issue with what is known so far and what
+As of 2.16.2. Each one is tracked as an issue with what is known so far and what
 it would take to close it.
 
 - **A CNX pack update erases SwitchU's settings and turns the launcher off.**
@@ -316,8 +316,9 @@ it would take to close it.
   settings come back from `/backup/SwitchU` on the next boot (from 2.16.1
   behind a progress screen; on 2.16.0 and earlier the console sat on a black
   screen for minutes, so let it finish), but the launcher has to be turned back
-  on in SwitchU Manager. Keeping launchers across pack updates is suggested at
-  [CostelaCNX/CNX#286](https://github.com/CostelaCNX/CNX/issues/286). The
+  on in SwitchU Manager. Keeping launchers across pack updates was suggested at
+  [CostelaCNX/CNX#286](https://github.com/CostelaCNX/CNX/issues/286); the
+  maintainer closed it, offering to look into it with no commitment. The
   restore screen has not run on a console yet.
 
 - **Sleep may only turn the screen off.** With SwitchU, the console has seemed
@@ -344,8 +345,10 @@ it would take to close it.
 - **The menu closed by itself three times in a row once** (2.13.2, a game
   suspended, right after an overlay opened). Its log just stops, which points
   at the GPU, and Atmosphère's own reports are the evidence that is missing:
-  from 2.14.0 Send logs includes the newest of them. If it happens to you,
-  send the logs.
+  from 2.14.0 Send logs includes the newest of them. From 2.16.2 a GPU queue
+  fault makes the menu exit cleanly (logged as `[gpu-fault]`) and the daemon
+  relaunches it even with a game suspended; neither has run on a console yet.
+  If it happens to you, send the logs.
 - **2.15.0 hangs on a black screen on consoles without Frame Tap.** Fixed in
   2.15.1; the boot guard now also ends a menu that never draws its first frame.
   Hold Power for 12 seconds and copy the 2.15.1 zip to the SD card from a

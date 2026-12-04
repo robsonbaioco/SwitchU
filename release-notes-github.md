@@ -1,35 +1,25 @@
-# SwitchU 2.16.1
+# SwitchU 2.16.2
 
-The first boot after a CNX pack update no longer sits on a black screen for minutes.
+If HOME crashes while a game is suspended, it now comes back by itself instead of leaving a black screen.
 
 ## English
 
-Updating the CNX pack empties `/config`, SwitchU's settings included, and the next boot brings them back from `/backup/SwitchU`. Until now that copy ran before HOME appeared: on one console it was 1 GB and three and a half minutes of black screen, long enough to think the console had hung.
+When the menu died above a suspended game, the daemon would not start it again until the game was closed: the screen stayed black, with the game paused behind it. One known cause is a GPU fault on the way back to HOME, the same family as the 2.13.2 report where the menu closed by itself with a game suspended. Both fixes come from [OmniLaunch](https://github.com/ncarvalho99/omnilaunch).
 
-- **A progress screen while the settings come back.** HOME starts at once and shows "Restoring your settings", with a progress bar, the files and megabytes copied, and a reminder not to turn the console off. When the settings are back, HOME (or the tutorial, if it was never finished) opens by itself.
-- **Downloaded artwork follows behind HOME.** SteamGridDB images and game artwork are copied while you already use the menu, with a small "Restoring artwork" notice at the top; the grid reloads when they are all back. If the console is turned off first, the rest comes back on the next boot.
-- **A much smaller backup.** Caches SwitchU rebuilds on its own (decoded SteamGridDB images, preview caches, half-finished theme installs) and files rewritten at every boot are no longer backed up, and the ones already in the backup are removed from it on the first normal boot.
-- The settings file now always comes back, even if some other file fails to copy. Holding it back made the tutorial start over and the next boot back up the empty settings over the real ones.
-- The daemon logs any moment its main loop stalls for more than a second, and which step took the time: one boot's log showed HOME frozen for 48 seconds waiting on it.
+- **The menu comes back above a suspended game.** If HOME closes unexpectedly while a game is suspended, the daemon starts it again, and the game stays suspended where you left it.
+- **A GPU fault no longer kills the menu on the spot.** Once the graphics queue reports an error, every later call on it is skipped. That includes the calls made while shutting down, because any of them would abort the menu without writing a line. The menu leaves its drawing loop, saves, and exits cleanly, and the daemon relaunches it. The log says where the fault was seen (`[gpu-fault]`).
 
-After a pack update the launcher itself still has to be turned back on in SwitchU Manager: the pack deletes the HOME override on purpose. A suggestion to keep launchers like SwitchU across pack updates is open at [CostelaCNX/CNX#286](https://github.com/CostelaCNX/CNX/issues/286).
-
-Not tested on a console yet. To see the progress screen, rename `sdmc:/config/SwitchU` and restart.
+The 2.16.1 restore screen and this fix have not run on a console yet. If the menu closes by itself, send the logs from Settings > System.
 
 ---
 
 ## Português
 
-A primeira inicialização depois de atualizar o pacote CNX não fica mais minutos numa tela preta.
+Se o HOME cair com um jogo suspenso, ele agora volta sozinho em vez de deixar a tela preta.
 
-Atualizar o pacote CNX esvazia a pasta `/config`, inclusive as configurações do SwitchU, e a inicialização seguinte as traz de volta de `/backup/SwitchU`. Até agora essa cópia rodava antes de o HOME aparecer: num console foram 1 GB e três minutos e meio de tela preta, tempo suficiente para achar que o console tinha travado.
+Quando o menu morria por cima de um jogo suspenso, o daemon não o abria de novo até o jogo ser fechado: a tela ficava preta, com o jogo pausado por trás. Uma causa conhecida é uma falha da GPU na volta ao HOME, da mesma família do relato da 2.13.2 em que o menu fechou sozinho com um jogo suspenso. As duas correções vêm do [OmniLaunch](https://github.com/ncarvalho99/omnilaunch).
 
-- **Uma tela de progresso enquanto as configurações voltam.** O HOME abre na hora e mostra "Restaurando suas configurações", com barra de progresso, os arquivos e megabytes copiados e um aviso para não desligar o console. Quando as configurações voltam, o HOME (ou o tutorial, se ele nunca foi concluído) abre sozinho.
-- **As artes baixadas vêm depois, com o HOME já aberto.** As imagens do SteamGridDB e as artes dos jogos são copiadas enquanto você já usa o menu, com um aviso pequeno "Restaurando artes do backup" no topo; a grade recarrega quando tudo voltar. Se o console for desligado antes, o resto volta na inicialização seguinte.
-- **Um backup bem menor.** Caches que o SwitchU refaz sozinho (imagens decodificadas do SteamGridDB, caches de prévia, instalações de tema pela metade) e arquivos reescritos a cada inicialização deixaram de ir para o backup, e os que já estavam lá são apagados na primeira inicialização normal.
-- O arquivo de configurações agora sempre volta, mesmo que outro arquivo falhe na cópia. Retê-lo fazia o tutorial recomeçar e a inicialização seguinte gravar as configurações vazias por cima das verdadeiras no backup.
-- O daemon registra no log qualquer momento em que o loop principal trava por mais de um segundo, e qual etapa demorou: o log de uma inicialização mostrou o HOME congelado por 48 segundos esperando por ele.
+- **O menu volta por cima de um jogo suspenso.** Se o HOME fechar sem querer com um jogo suspenso, o daemon o abre de novo, e o jogo continua suspenso onde você parou.
+- **Uma falha da GPU não derruba mais o menu na hora.** Depois que a fila gráfica acusa erro, toda chamada seguinte a ela é pulada, inclusive as do encerramento, porque qualquer uma delas abortaria o menu sem escrever uma linha. O menu sai do laço de desenho, salva e fecha direito, e o daemon o abre de novo. O log diz onde a falha foi vista (`[gpu-fault]`).
 
-Depois de atualizar o pacote, o launcher em si ainda precisa ser reativado no SwitchU Manager: o pacote apaga o override do HOME de propósito. Uma sugestão para preservar launchers como o SwitchU nas atualizações está aberta em [CostelaCNX/CNX#286](https://github.com/CostelaCNX/CNX/issues/286).
-
-Ainda não testado num console. Para ver a tela de progresso, renomeie `sdmc:/config/SwitchU` e reinicie.
+A tela de restauração da 2.16.1 e esta correção ainda não rodaram num console. Se o menu fechar sozinho, envie os logs em Configurações > Sistema.
