@@ -100,9 +100,18 @@ public:
     bool initialize();
     void shutdown();
 
+    // Returns -1 without touching the queue once it has faulted (see
+    // queueFaulted); the caller must stop rendering.
     int  beginFrame();
     void endFrame();
     void waitIdle();
+    // A deko3d queue in error state turns EVERY later call on it -- submit,
+    // flush, acquire, present, waitIdle -- into svcBreak in a release build,
+    // so the process dies without a line in the log. Once the queue reports
+    // the error this stays true, and every queue call in this class becomes a
+    // no-op, so the application can leave its loop and exit cleanly (the
+    // daemon then relaunches the menu). After OmniLaunch 1.4.0.
+    bool queueFaulted();
     // Rebuilds the swapchain against the current default window. The vi layer
     // goes stale across a console sleep and acquireImage then blocks forever,
     // freezing the menu on its last frame (PoloNX f39afda).
@@ -405,6 +414,9 @@ private:
     void beginUploadBatch();
     void submitUploadBatch();
     void retireSubmittedUploads();
+    // True (and logged once) when the queue is in error state; sticky.
+    bool checkQueue(const char* site);
+    bool m_queueFaulted = false;
 
     dk::UniqueDevice    m_dev;
     dk::UniqueQueue     m_queue;

@@ -59,12 +59,13 @@ bool Application::initialize() {
     // Present one clean frame immediately so that stale framebuffer
     // content from a previous process is never visible on screen.
     // Activities may replace the default black with a leave-frame splash.
-    m_gpu.beginFrame();
-    m_renderer->beginFrame();
-    if (m_activity)
-        m_activity->presentInitialFrame(*m_renderer);
-    m_renderer->endFrame();
-    m_gpu.endFrame();
+    if (m_gpu.beginFrame() >= 0) {
+        m_renderer->beginFrame();
+        if (m_activity)
+            m_activity->presentInitialFrame(*m_renderer);
+        m_renderer->endFrame();
+        m_gpu.endFrame();
+    }
     m_initializeTrace.blankFrameTick = armGetSystemTick();
 
     if (m_activity) {
@@ -341,7 +342,18 @@ void Application::run() {
                 const bool idle = idleSeconds >= kIdleHalfRateSec;
                 m_gpu.setSwapInterval(idle ? 2 : 1);
                 const uint64_t updateEnd = armGetSystemTick();
-                m_gpu.beginFrame();
+                // A faulted GPU queue aborts the process on its next call, so
+                // nothing may be drawn after it. Leave the loop instead: the
+                // activity saves and exits cleanly, and the daemon relaunches
+                // the menu (OmniLaunch 60b8619e / 1.4.0).
+                if (m_gpu.beginFrame() < 0 || m_gpu.queueFaulted()) {
+                    static const char kMsg[] = "[nxui] GPU queue fault: leaving the render loop";
+                    svcOutputDebugString(kMsg, sizeof(kMsg) - 1);
+                    if (m_logSink) m_logSink(kMsg);
+                    m_gpuFaulted = true;
+                    m_running = false;
+                    break;
+                }
                 const uint64_t renderStart = armGetSystemTick();
                 m_renderer->beginFrame();
                 m_activity->m_rootBox->render(*m_renderer);

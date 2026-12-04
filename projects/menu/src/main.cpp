@@ -419,6 +419,8 @@ int main(int argc, char* argv[]) {
         } else {
             DebugLog::log("[hb] app.initialize FAILED");
         }
+        if (app.gpuFaulted())
+            DebugLog::log("[hb] run loop ended by a GPU queue fault");
         DebugLog::log("[hb] app.shutdown...");
         app.shutdown();
 #else
@@ -474,6 +476,8 @@ int main(int argc, char* argv[]) {
         } else {
             DebugLog::log("[menu] app.initialize FAILED");
         }
+        if (app.gpuFaulted())
+            DebugLog::log("[menu] run loop ended by a GPU queue fault; shutting down so the daemon can relaunch");
         DebugLog::log("[menu] stopping USB MTP server...");
         switchu::usb::mtpStop();
         DebugLog::log("[menu] app.shutdown...");

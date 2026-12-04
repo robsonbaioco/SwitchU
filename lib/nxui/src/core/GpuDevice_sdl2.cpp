@@ -50,6 +50,8 @@ void GpuDevice::setSwapInterval(uint32_t interval) {
     m_swapInterval = interval;
 }
 
+bool GpuDevice::queueFaulted() { return false; }
+
 void GpuDevice::waitIdle() {
     // No-op for SDL2 — rendering is synchronous
 }

@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <cstring>
 #include <array>
+#include <type_traits>
 
 namespace nxui {
 
@@ -58,8 +59,32 @@ void traceAlloc(const char* what, uint32_t size, uint64_t imageUsed = 0,
 
 GpuDevice::DebugSink GpuDevice::s_debugSink = nullptr;
 
+bool GpuDevice::checkQueue(const char* site) {
+    if (m_queueFaulted)
+        return true;
+    if (!m_queue || !m_queue.isInErrorState())
+        return false;
+    // Asking is the one call that is safe on a faulted queue; anything else
+    // on it is svcBreak in a release libdeko3d. From here on every queue call
+    // in this class is skipped, so the caller can leave its loop and exit.
+    m_queueFaulted = true;
+    char buf[192];
+    std::snprintf(buf, sizeof(buf),
+                  "[gpu-fault] GPU queue is in error state (seen at %s); "
+                  "no further queue calls will be made", site ? site : "?");
+    svcOutputDebugString(buf, std::strlen(buf));
+    if (s_debugSink)
+        s_debugSink(buf);
+    return true;
+}
+
+bool GpuDevice::queueFaulted() {
+    return checkQueue("poll");
+}
+
 bool GpuDevice::initialize() {
     m_bulkTeardown = false;
+    m_queueFaulted = false;
     m_uploadSlot = 0;
     m_uploadBatchOpen = false;
     m_frameUploads = 0;
@@ -272,6 +297,8 @@ void GpuDevice::createOffscreenGroup(bool overlay, GpuPool& pool) {
         cmd.clearColor(0, DkColorMask_RGBA, 0.f, 0.f, 0.f, 0.f);
     }
     cmd.barrier(DkBarrier_Full, DkInvalidateFlags_Image);
+    if (checkQueue("clearOffscreen"))
+        return;
     m_queue.submitCommands(cmd.finishList());
     m_queue.waitIdle();
 }
@@ -282,6 +309,10 @@ int GpuDevice::beginFrame() {
     // A second batch submission in endFrame covers glyphs created while rendering.
     // submitUploadBatch() already flushes the queue when it submits work.
     submitUploadBatch();
+    if (checkQueue("beginFrame")) {
+        m_slot = -1;
+        return -1;
+    }
 
     // These two waits mean different things and have to be told apart.
     //
@@ -322,6 +353,8 @@ void GpuDevice::endFrame() {
     // destination images. Queue submission order supplies the GPU dependency;
     // no device-wide idle is needed here.
     submitUploadBatch();
+    if (m_slot < 0 || checkQueue("endFrame"))
+        return;
 
     if (m_frameDumpArmed && m_frameDumpBuffers[0] && m_frameDumpBuffers[1]) {
         auto& cmd = m_cmdbuf[m_slot];
@@ -373,6 +406,8 @@ bool GpuDevice::takeFrameDump(std::vector<std::uint8_t>& rgba) {
 
     // endFrame submitted the copy before present. A dump is diagnostic and
     // deliberately trades one visible hitch for an exact, fully-composed frame.
+    if (checkQueue("takeFrameDump"))
+        return false;
     m_queue.waitIdle();
     constexpr uint32_t kBytes = FB_WIDTH * FB_HEIGHT * 4u;
     const auto* a = static_cast<const std::uint8_t*>(m_frameDumpBuffers[0].getCpuAddr());
@@ -404,6 +439,10 @@ void GpuDevice::beginUploadBatch() {
         return;
 
     const int slot = m_uploadSlot;
+    if (m_uploadInFlight[slot] && checkQueue("beginUploadBatch")) {
+        // The fence will never signal on a dead queue; waiting would hang.
+        m_uploadInFlight[slot] = false;
+    }
     if (m_uploadInFlight[slot]) {
         // submitCommands may keep small lists in deko3d's queue buffer until
         // the flush threshold or present. A same-frame upload burst can wrap
@@ -437,6 +476,12 @@ void GpuDevice::submitUploadBatch() {
         m_uploadBatchOpen = false;
         return;
     }
+    if (checkQueue("submitUploadBatch")) {
+        // Dropped: the images stay unwritten, and nothing will draw them.
+        m_uploadCopyCount[slot] = 0;
+        m_uploadBatchOpen = false;
+        return;
+    }
 
     // copyBufferToImage uses the 2D engine. Make every image write visible to
     // later texture sampling before signalling that this slot may be reused.
@@ -464,7 +509,7 @@ void GpuDevice::retireSubmittedUploads() {
 bool GpuDevice::downloadFramebufferRgba(std::vector<uint8_t>& outRgba,
                                         int& outW, int& outH,
                                         bool halfRes) {
-    if (m_slot < 0 || !m_queue)
+    if (m_slot < 0 || !m_queue || checkQueue("downloadFramebuffer"))
         return false;
 
     // Submits any open upload batch, waits for the queue and retires every
@@ -551,6 +596,8 @@ bool GpuDevice::downloadFramebufferRgba(std::vector<uint8_t>& outRgba,
     cmd.replayCmds({threedNop});
     cmd.barrier(DkBarrier_None, DkInvalidateFlags_L2Cache);
 
+    if (checkQueue("downloadFramebuffer"))
+        return false;
     m_queue.submitCommands(cmd.finishList());
     m_queue.waitIdle();
 
@@ -563,7 +610,10 @@ void GpuDevice::waitIdle() {
     if (!m_queue)
         return;
     submitUploadBatch();
-    m_queue.waitIdle();
+    // On a faulted queue there is nothing left to wait for, and the wait
+    // itself would abort; retiring the slots is still right.
+    if (!checkQueue("waitIdle"))
+        m_queue.waitIdle();
     retireSubmittedUploads();
 }
 
@@ -575,7 +625,7 @@ void GpuDevice::setSwapInterval(uint32_t interval) {
 }
 
 void GpuDevice::recreateSwapchain() {
-    if (!m_dev || !m_queue)
+    if (!m_dev || !m_queue || checkQueue("recreateSwapchain"))
         return;
 
     // Let in-flight work finish, then drop the old swapchain so vi releases
@@ -806,6 +856,22 @@ void GpuDevice::shutdown() {
     // boundary if anything managed to enqueue after that one-time drain.
     if (m_queue && (!m_bulkTeardown || uploadWorkOutstanding))
         waitIdle();
+    if (m_queueFaulted) {
+        // Destroying a faulted queue, or the swapchain and device it presents
+        // through, goes back into the same channel that just failed. The
+        // process is on its way out, so abandon those three instead of risking
+        // the abort the fault guard exists to avoid (OmniLaunch 1.4.0 does
+        // the same). Memory blocks are still freed below.
+        auto abandon = [](auto& handle) {
+            using H = std::remove_reference_t<decltype(handle)>;
+            *(new H) = std::move(handle);
+        };
+        abandon(m_swapchain);
+        abandon(m_queue);
+        abandon(m_dev);
+        if (s_debugSink)
+            s_debugSink("[gpu-fault] shutdown: queue, swapchain and device abandoned, not destroyed");
+    }
     m_swapchain    = {};
     for (int i = 0; i < NUM_FB; ++i)
         m_cmdbuf[i] = {};

@@ -3002,10 +3002,21 @@ static void mainLoop() {
         didWork = true;
     }
 
+    // A suspended game (running, no foreground) must not block this: if the
+    // menu dies above one -- a GPU queue fault on HOME return, say -- the
+    // console was left on a black screen with the game paused and no menu,
+    // and HOME was the only way out. A menu coexists with a suspended title
+    // exactly as on HOME (OmniLaunch 60b8619e). The transition stays
+    // IdleRecovery: this is a recovery, not a HOME press.
+    const bool appBlocksRelaunch = daemon::app::isRunning() && daemon::app::hasForeground();
     if (!didWork && g_menuRelaunchCooldown <= 0 && g_actionQueue.empty() &&
-        !daemon::app::isRunning() && !daemon::menu_la::hasHolder() &&
+        !appBlocksRelaunch && !daemon::menu_la::hasHolder() &&
         !g_foregroundAppletActive) {
-        switchu::FileLog::log("[main] no app/menu active; relaunching menu");
+        if (daemon::app::isRunning())
+            switchu::FileLog::log("[main] menu died above suspended app 0x%016lX; relaunching menu",
+                                  daemon::app::suspendedTitleId());
+        else
+            switchu::FileLog::log("[main] no app/menu active; relaunching menu");
         const Result idleRc = daemon::menu_la::launch(
             smi::MenuStartMode::MainMenu,
             buildSystemStatus(smi::MenuTransitionReason::IdleRecovery,

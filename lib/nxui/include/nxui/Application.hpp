@@ -84,6 +84,8 @@ public:
 
     void requestExit()       { m_running = false; }
     bool isRunning() const   { return m_running; }
+    /// True when run() returned because the GPU queue faulted.
+    bool gpuFaulted() const  { return m_gpuFaulted; }
 
     /// Disable/enable GPU rendering.  When disabled the main loop still
     /// runs input + update, but skips beginFrame/endFrame so the GPU is
@@ -128,6 +130,7 @@ private:
     std::unique_ptr<Activity> m_activity;
     std::unique_ptr<Activity> m_pendingActivity;
     bool m_running = true;
+    bool m_gpuFaulted = false;
     std::function<void(const char*)> m_logSink;
     bool m_renderEnabled = true;
     ApplicationInitializeTrace m_initializeTrace{};
