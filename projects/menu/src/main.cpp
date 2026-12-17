@@ -5,6 +5,7 @@
 #include "core/NsService.hpp"
 #include "tutorial/TutorialActivity.hpp"
 #include "restore/RestoreActivity.hpp"
+#include "services/NetworkProbe.hpp"
 #include "services/NtpClient.hpp"
 #include "services/SystemTime.hpp"
 #include "usb/Mtp.hpp"
@@ -483,6 +484,7 @@ int main(int argc, char* argv[]) {
         DebugLog::log("[menu] app.shutdown...");
         app.shutdown();
         switchu::services::NtpClient::cleanup();
+        switchu::services::NetworkProbe::cleanup();
 #endif
     }
 

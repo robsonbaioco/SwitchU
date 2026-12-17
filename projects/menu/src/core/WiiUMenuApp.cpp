@@ -1,4 +1,5 @@
 #include "WiiUMenuApp.hpp"
+#include "services/NetworkProbe.hpp"
 #include "services/NtpClient.hpp"
 #include <cctype>
 #include "icons/IconPackManager.hpp"
@@ -124,6 +125,7 @@ static constexpr const char* kBuiltInSoundPreset = "wiiu";
 // somebody edits it in Settings, so once every few seconds is plenty and keeps
 // a system-settings IPC call out of the frame loop.
 static constexpr float kSleepPlanPollSeconds = 3.f;
+static constexpr float kNetworkPollSeconds = 3.f;
 
 // The two ladders Horizon stores for automatic sleep, in seconds, in the order
 // the Sleep tab shows them. The sixth position is Never in both.
@@ -10182,7 +10184,10 @@ void WiiUMenuApp::finalizeRefresh() {
     // A reinstalled title comes back with the play time pdm kept for it.
     if (m_config.sortMode == 4)
         requestPlaytimeRefresh("catalogue changed");
-    checkNewGameSteamGridDbPrompt();
+    // Asked of pollAutoNtpSync, which learns whether there is a connection
+    // without blocking this thread on NIFM. Due on the next frame.
+    m_newGamePromptRequested = true;
+    m_ntpCheckTimer = kNetworkPollSeconds;
 
     // If new applications appeared after boot (e.g. game card or fresh install), re-arm network check
     if (m_newGamePromptChecked && !m_allApps.empty()) {
@@ -10204,20 +10209,8 @@ void WiiUMenuApp::finalizeRefresh() {
 // Outside the SWITCHU_MENU block on purpose: onUpdate() calls these in the
 // homebrew build too, which failed to link while they sat inside it.
 
+// The caller has already established that the console is online.
 void WiiUMenuApp::checkNewGameSteamGridDbPrompt() {
-#ifdef SWITCHU_MENU
-    NifmInternetConnectionStatus nifmStatus = NifmInternetConnectionStatus_ConnectingUnknown1;
-    bool connected = false;
-    if (R_SUCCEEDED(nifmInitialize(NifmServiceType_User))) {
-        connected = R_SUCCEEDED(nifmGetInternetConnectionStatus(nullptr, nullptr, &nifmStatus)) &&
-                    nifmStatus == NifmInternetConnectionStatus_Connected;
-        nifmExit();
-    }
-    if (!connected) {
-        m_newGamePromptChecked = false;
-        return;
-    }
-#endif
     if (m_allApps.empty())
         return;
 
@@ -10392,27 +10385,21 @@ std::string WiiUMenuApp::resolveAppTitle(std::uint64_t titleId, const std::strin
 
 void WiiUMenuApp::pollAutoNtpSync(float dt) {
 #ifdef SWITCHU_MENU
-    if (m_autoNtpSynced && m_newGamePromptChecked)
+    if (m_autoNtpSynced && m_newGamePromptChecked && !m_newGamePromptRequested) {
+        // Drop a late answer so the next request cannot be served an old one.
+        switchu::services::NetworkProbe::take();
         return;
-
-    m_ntpCheckTimer += dt;
-    if (m_ntpCheckTimer < 3.0f)
-        return;
-    m_ntpCheckTimer = 0.f;
-
-    // Its own balanced nifm session. This poll used to read the status with no
-    // session of its own and worked only because the NTP client leaked an
-    // initialised nifm for the rest of the process. NTP now goes through the
-    // shared reference-counted runtime and no longer leaks, so a failed first
-    // attempt (offline at boot) would otherwise stop every later retry.
-    NifmInternetConnectionStatus nifmStatus = NifmInternetConnectionStatus_ConnectingUnknown1;
-    bool connected = false;
-    if (R_SUCCEEDED(nifmInitialize(NifmServiceType_User))) {
-        connected = R_SUCCEEDED(nifmGetInternetConnectionStatus(nullptr, nullptr, &nifmStatus)) &&
-                    nifmStatus == NifmInternetConnectionStatus_Connected;
-        nifmExit();
     }
-    if (connected) {
+
+    // The status query runs on its own thread: NIFM has been seen to hold it
+    // for 27 s, and this used to be the render loop waiting.
+    m_ntpCheckTimer += dt;
+    if (m_ntpCheckTimer >= kNetworkPollSeconds) {
+        m_ntpCheckTimer = 0.f;
+        switchu::services::NetworkProbe::request();
+    }
+    const auto probe = switchu::services::NetworkProbe::take();
+    if (probe && probe->connected) {
         if (!m_autoNtpSynced) {
             switchu::services::NtpClient::syncAsync([this](bool ok, uint64_t timestamp) {
                 if (ok) {
@@ -10427,7 +10414,11 @@ void WiiUMenuApp::pollAutoNtpSync(float dt) {
                                focusRoot() == &rootBox() &&
                                !m_editMode &&
                                !(m_dialog && m_dialog->isActive());
-        if (!m_newGamePromptChecked && !lockScreenUp && !m_fastReturnRequested && !m_allApps.empty() && homeReady) {
+        // A catalogue change asks on a fast return too; the boot check does not.
+        const bool promptDue = m_newGamePromptRequested ||
+                               (!m_newGamePromptChecked && !m_fastReturnRequested);
+        if (promptDue && !lockScreenUp && !m_allApps.empty() && homeReady) {
+            m_newGamePromptRequested = false;
             m_newGamePromptChecked = true;
             checkNewGameSteamGridDbPrompt();
         }

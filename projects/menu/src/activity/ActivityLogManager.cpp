@@ -596,6 +596,7 @@ void ActivityLogManager::queryPdmAppletEvents(const std::unordered_map<std::uint
             for (s32 i = 0; i < total_out; ++i) {
                 const auto& ev = events[i];
                 if (ev.program_id == 0) continue;
+                ++totalParsed;
 
                 u64 rawId = ev.program_id;
                 u64 canonicalId = canonicalTitleId(rawId);

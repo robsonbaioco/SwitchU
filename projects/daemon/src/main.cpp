@@ -1031,20 +1031,30 @@ static void sleepTraceBegin(const char* source, bool batteryValid,
 // Called every main-loop pass. While a sleep is pending, a line here means the
 // daemon is still running long after it asked to sleep: the screen may be off,
 // but the console is not asleep. Nothing is written in a real sleep.
-static void sleepTraceAccount() {
+// Returns whether the pass before this one was frozen rather than merely slow.
+static bool sleepTraceAccount() {
     const uint64_t tick = armGetSystemTick();
     const uint64_t gapNs = armTicksToNs(tick - g_sleepTrace.lastPassTick);
     g_sleepTrace.lastPassTick = tick;
     g_sleepTrace.longestGapNs = std::max(g_sleepTrace.longestGapNs, gapNs);
-    if (gapNs < 2'000'000'000ULL)
+    if (gapNs < 2'000'000'000ULL) {
         g_sleepTrace.awakeNs += gapNs;
+        return false;
+    }
+    return true;
 }
 
 static void sleepTraceHeartbeat() {
     if (!g_sleepTrace.active)
         return;
-    sleepTraceAccount();
+    const bool wasFrozen = sleepTraceAccount();
     const std::time_t now = std::time(nullptr);
+    // First pass after a real sleep: the wall clock jumped while nothing ran,
+    // and the Wakeup message is still a few passes away. Not awake time.
+    if (wasFrozen) {
+        g_sleepTrace.nextHeartbeat = now + kSleepTraceFirstHeartbeatS;
+        return;
+    }
     if (now < g_sleepTrace.nextHeartbeat)
         return;
     g_sleepTrace.nextHeartbeat = now + kSleepTraceHeartbeatS;
@@ -2985,8 +2995,6 @@ static void mainLoop() {
     }
     guardHealthTick();
     loopStep("menu-finished+guard-health");
-    switchu::daemon::net_keepalive::tick();
-    loopStep("net-keepalive");
 
     if (daemon::app::pollTerminate()) {
         routeFinishedApplication("terminate");
@@ -3443,6 +3451,9 @@ int main(int argc, char* argv[]) {
     if (R_FAILED(rc))
         switchu::FileLog::log("[daemon] event manager failed: 0x%X (non-fatal)", rc);
 
+    switchu::daemon::net_keepalive::startPolling(
+        [] { return g_powerSequenceStarted.load(); });
+
     {
         using namespace switchu::boot_guard;
         g_guard = switchu::daemon::guard_store::load();
@@ -3490,6 +3501,7 @@ int main(int argc, char* argv[]) {
     }
 
     stopEventManager();
+    switchu::daemon::net_keepalive::stopPolling();
     stopControlCacheWorker();
     switchu::daemon::config_backup::stopDeferred();
     daemon::menu_la::terminate();

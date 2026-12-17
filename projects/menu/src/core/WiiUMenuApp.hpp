@@ -1241,6 +1241,7 @@ private:
     std::uint64_t m_steamGridDbLastCompletedTitleId = 0;
     bool m_steamGridDbWasRunning = false;
     bool m_newGamePromptChecked = false;
+    bool m_newGamePromptRequested = false;
     bool m_autoNtpSynced = false;
     float m_ntpCheckTimer = 0.f;
     bool m_startupConfigProvided = false;
