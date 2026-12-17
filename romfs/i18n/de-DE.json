@@ -247,7 +247,7 @@
       "save_logs_failed": "Das Menü-Protokoll wurde gesichert; der Daemon antwortete nicht.",
       "send_logs": "Protokolle an den Entwickler senden",
       "send_logs_desc": "Sendet die SwitchU-Protokolle über das Internet, damit ein Problem untersucht werden kann.",
-      "send_logs_confirm": "Die Protokolle enthalten deine Spiele, Spielzeiten und Benutzernamen.\n\nÜber das Internet an den SwitchU-Entwickler senden?",
+      "send_logs_confirm": "Die Protokolle enthalten deine Spiele, Spielzeiten, Benutzernamen und sys-clk-Einstellungen.\n\nÜber das Internet an den SwitchU-Entwickler senden?",
       "send_logs_button": "Senden",
       "send_logs_sending": "Protokolle werden gesendet...",
       "send_logs_done": "Protokolle gesendet. Danke!",

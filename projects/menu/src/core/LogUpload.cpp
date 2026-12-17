@@ -49,6 +49,12 @@ constexpr ReportDir kReportDirs[] = {
 constexpr std::uintmax_t kMaxReportBytes = 1024u * 1024u;
 constexpr std::size_t kMaxReportZipBytes = 900u * 1024u;
 
+// sys-clk moves the clocks under the menu, so a slow menu cannot be read from
+// the logs alone. Its settings go along, with the tail of its own log.
+constexpr const char* kSysClkConfigDir = "sdmc:/config/sys-clk";
+constexpr const char* kSysClkContentsDir = "sdmc:/atmosphere/contents/00FF0000636C6BFF";
+constexpr std::size_t kMaxSysClkFileBytes = 256u * 1024u;
+
 struct ZipEntry {
     std::string name;
     std::uint32_t crc = 0;
@@ -83,6 +89,91 @@ bool readFile(const std::string& path, std::string& out) {
     const bool ok = std::ferror(file) == 0;
     std::fclose(file);
     return ok;
+}
+
+// The last maxBytes of a file that only grows.
+bool readFileTail(const std::string& path, std::size_t maxBytes, std::string& out) {
+    std::FILE* file = std::fopen(path.c_str(), "rb");
+    if (!file)
+        return false;
+    bool ok = std::fseek(file, 0, SEEK_END) == 0;
+    const long size = ok ? std::ftell(file) : -1;
+    const long keep = static_cast<long>(maxBytes);
+    ok = size > 0 && std::fseek(file, size > keep ? size - keep : 0, SEEK_SET) == 0;
+    if (ok) {
+        out.resize(static_cast<std::size_t>(std::min(size, keep)));
+        out.resize(std::fread(out.data(), 1, out.size(), file));
+        ok = !out.empty();
+    }
+    std::fclose(file);
+    return ok;
+}
+
+// sm blocks GetService until the name is registered, which for a sysmodule
+// that is not installed is forever. Ask first (see FrameTapStatus.cpp).
+bool serviceRegistered(const char* name) {
+    u8 has = 0;
+    const SmServiceName encoded = smEncodeName(name);
+    const Result rc = tipcDispatchInOut(smGetServiceSessionTipc(), 65100, encoded, has);
+    return R_SUCCEEDED(rc) && (has & 1) != 0;
+}
+
+// Which sys-clk is running, if any, and the console model, which sets the
+// handheld GPU limit (Erista or Mariko).
+std::string clockInfo() {
+    std::string text;
+    char line[160];
+    const auto exists = [](const std::string& path) {
+        std::error_code ec;
+        return std::filesystem::exists(path, ec) ? 1 : 0;
+    };
+
+    SetSysProductModel model = SetSysProductModel_Invalid;
+    const Result modelRc = setsysGetProductModel(&model);
+    const char* modelName = "unknown";
+    switch (model) {
+    case SetSysProductModel_Nx:     modelName = "Erista"; break;
+    case SetSysProductModel_Copper: modelName = "Erista (Copper)"; break;
+    case SetSysProductModel_Iowa:   modelName = "Mariko"; break;
+    case SetSysProductModel_Hoag:   modelName = "Mariko Lite"; break;
+    case SetSysProductModel_Calcio: modelName = "Mariko (Calcio)"; break;
+    case SetSysProductModel_Aula:   modelName = "Mariko OLED"; break;
+    default: break;
+    }
+    std::snprintf(line, sizeof(line), "model=%s (%d rc=0x%X)\n", modelName,
+                  static_cast<int>(model), modelRc);
+    text += line;
+
+    const std::string contents = kSysClkContentsDir;
+    std::error_code ec;
+    const std::uintmax_t nspSize = std::filesystem::file_size(contents + "/exefs.nsp", ec);
+    std::snprintf(line, sizeof(line), "sys-clk exefs_bytes=%llu boot2_flag=%d log_flag=%d\n",
+                  ec ? 0ULL : static_cast<unsigned long long>(nspSize),
+                  exists(contents + "/flags/boot2.flag"),
+                  exists(std::string(kSysClkConfigDir) + "/log.flag"));
+    text += line;
+
+    if (!serviceRegistered("sys:clk")) {
+        text += "sys-clk service=not running\n";
+        return text;
+    }
+    Service service{};
+    Result rc = smGetService(&service, "sys:clk");
+    if (R_FAILED(rc)) {
+        std::snprintf(line, sizeof(line), "sys-clk service open rc=0x%X\n", rc);
+        return text + line;
+    }
+    u32 api = 0;
+    const Result apiRc = serviceDispatchOut(&service, 0, api);
+    char version[32] = {};
+    const Result versionRc = serviceDispatch(&service, 1,
+        .buffer_attrs = { SfBufferAttr_HipcMapAlias | SfBufferAttr_Out },
+        .buffers = { { version, sizeof(version) - 1 } },
+    );
+    serviceClose(&service);
+    std::snprintf(line, sizeof(line), "sys-clk service=running api=%u (rc=0x%X) version=%s (rc=0x%X)\n",
+                  api, apiRc, version, versionRc);
+    return text + line;
 }
 
 bool deflateRaw(const std::string& in, std::string& out) {
@@ -223,14 +314,10 @@ std::string buildArchive(Outcome& outcome) {
     std::vector<ZipEntry> entries;
     std::string raw;
     std::string packed;
-    // False once the archive is full, so the caller stops offering files.
-    const auto add = [&](const std::string& path, const std::string& name,
-                         std::uintmax_t maxBytes, std::size_t zipLimit) {
-        std::error_code ec;
-        const std::uintmax_t size = std::filesystem::file_size(path, ec);
-        if (ec || size == 0 || size > maxBytes)
-            return true;
-        if (!readFile(path, raw) || !deflateRaw(raw, packed))
+    // Adds what is in raw. False once the archive is full, so the caller stops
+    // offering files.
+    const auto addRaw = [&](const std::string& name, std::size_t zipLimit) {
+        if (!deflateRaw(raw, packed))
             return true;
         if (zip.size() + packed.size() > zipLimit)
             return false;
@@ -245,6 +332,21 @@ std::string buildArchive(Outcome& outcome) {
         entries.push_back(std::move(entry));
         return true;
     };
+    const auto add = [&](const std::string& path, const std::string& name,
+                         std::uintmax_t maxBytes, std::size_t zipLimit) {
+        std::error_code ec;
+        const std::uintmax_t size = std::filesystem::file_size(path, ec);
+        if (ec || size == 0 || size > maxBytes || !readFile(path, raw))
+            return true;
+        return addRaw(name, zipLimit);
+    };
+
+    raw = clockInfo();
+    addRaw("sys-clk/info.txt", kMaxZipBytes);
+    for (const char* name : {"config.ini", "log.txt"}) {
+        if (readFileTail(std::string(kSysClkConfigDir) + "/" + name, kMaxSysClkFileBytes, raw))
+            addRaw(std::string("sys-clk/") + name, kMaxZipBytes);
+    }
 
     for (const auto& dir : kReportDirs) {
         for (const auto& name : reportNames(dir)) {
@@ -255,7 +357,8 @@ std::string buildArchive(Outcome& outcome) {
             ++outcome.reports;
         }
     }
-    // Reports alone are not worth a mail; the logs say when they happened.
+    // Reports and clock settings alone are not worth a mail; the logs say when
+    // things happened.
     const std::size_t reportEntries = entries.size();
     for (const auto& name : archivedLogNames()) {
         if (!add(std::string(FileLog::LOG_DIR) + "/" + name, name, kMaxLogBytes, kMaxZipBytes))

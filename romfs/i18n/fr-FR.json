@@ -249,7 +249,7 @@
       "save_logs_failed": "Le journal du menu a été enregistré ; le daemon n'a pas répondu.",
       "send_logs": "Envoyer les journaux au développeur",
       "send_logs_desc": "Envoie les journaux de SwitchU par internet pour permettre d'étudier un problème.",
-      "send_logs_confirm": "Les journaux contiennent tes jeux, tes temps de jeu et les pseudos des utilisateurs.\n\nLes envoyer par internet au développeur de SwitchU ?",
+      "send_logs_confirm": "Les journaux contiennent tes jeux, tes temps de jeu, les pseudos des utilisateurs et les réglages de sys-clk.\n\nLes envoyer par internet au développeur de SwitchU ?",
       "send_logs_button": "Envoyer",
       "send_logs_sending": "Envoi des journaux...",
       "send_logs_done": "Journaux envoyés. Merci !",

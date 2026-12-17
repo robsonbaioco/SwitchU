@@ -253,7 +253,7 @@
       "save_logs_failed": "O log do menu foi salvo; o daemon não respondeu.",
       "send_logs": "Enviar logs para o desenvolvedor",
       "send_logs_desc": "Envia os logs do SwitchU pela internet para que um problema possa ser investigado.",
-      "send_logs_confirm": "Os logs listam seus jogos, tempos de jogo e apelidos dos usuários.\n\nEnviá-los pela internet ao desenvolvedor do SwitchU?",
+      "send_logs_confirm": "Os logs listam seus jogos, tempos de jogo, apelidos dos usuários e as configurações do sys-clk.\n\nEnviá-los pela internet ao desenvolvedor do SwitchU?",
       "send_logs_button": "Enviar",
       "send_logs_sending": "Enviando logs...",
       "send_logs_done": "Logs enviados. Obrigado!",

@@ -3439,14 +3439,14 @@ void WiiUMenuApp::confirmSendLogs() {
     }
 
     // The logs name the installed games, how long each was played and the
-    // profile nicknames. That leaves the console only after the player has
+    // profile nicknames, and the sys-clk settings go with them. That leaves the console only after the player has
     // been told so and agreed.
     m_audio.playSfx(Sfx::ModalShow);
     raiseOverlay(m_dialog);
     m_dialog->show(
         i18n.tr("settings.system.send_logs", "Send logs to the developer"),
         i18n.tr("settings.system.send_logs_confirm",
-                "The logs list your games, play times and user nicknames.\n\n"
+                "The logs list your games, play times, user nicknames and sys-clk settings.\n\n"
                 "Send them over the internet to the SwitchU developer?"),
         {
             {i18n.tr("button.cancel", "Cancel"), []() {}, true},

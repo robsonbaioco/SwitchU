@@ -4,7 +4,8 @@
 #include <string>
 
 // Sends the archived logs, plus the newest Atmosphère crash and fatal reports,
-// to the developer's own endpoint, which mails them.
+// the console model and the sys-clk settings and log, to the developer's own
+// endpoint, which mails them.
 //
 // The endpoint and its key are given at build time and are absent from a build
 // made without them, so a fork compiled from this repository does not send its

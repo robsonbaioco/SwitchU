@@ -254,7 +254,7 @@
       "save_logs_failed": "Se guardó el registro del menú; el daemon no respondió.",
       "send_logs": "Enviar registros al desarrollador",
       "send_logs_desc": "Envía los registros de SwitchU por internet para poder investigar un problema.",
-      "send_logs_confirm": "Los registros incluyen tus juegos, tiempos de juego y apodos de usuario.\n\n¿Enviarlos por internet al desarrollador de SwitchU?",
+      "send_logs_confirm": "Los registros incluyen tus juegos, tiempos de juego, apodos de usuario y la configuración de sys-clk.\n\n¿Enviarlos por internet al desarrollador de SwitchU?",
       "send_logs_button": "Enviar",
       "send_logs_sending": "Enviando registros...",
       "send_logs_done": "Registros enviados. ¡Gracias!",
