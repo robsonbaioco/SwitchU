@@ -21,6 +21,7 @@
 #include "system_action_queue.hpp"
 #include "offline_play.hpp"
 #include "net_keepalive.hpp"
+#include "playtime_trace.hpp"
 #include <ctime>
 #include <cstdio>
 #include <cstring>
@@ -3453,6 +3454,8 @@ int main(int argc, char* argv[]) {
 
     switchu::daemon::net_keepalive::startPolling(
         [] { return g_powerSequenceStarted.load(); });
+    switchu::daemon::playtime_trace::start(
+        [] { return g_powerSequenceStarted.load(); });
 
     {
         using namespace switchu::boot_guard;
@@ -3490,6 +3493,10 @@ int main(int argc, char* argv[]) {
         loopStep("wall-clock");
         ++g_mainLoopCount;
         sleepTraceHeartbeat();
+        switchu::daemon::playtime_trace::tick(
+            daemon::app::isRunning() && daemon::app::hasForeground()
+                ? daemon::app::suspendedTitleId() : 0,
+            g_sleepTrace.active);
         loopStep("sleep-trace");
         mainLoop();
         loopStep("idle-relaunch");
@@ -3502,6 +3509,7 @@ int main(int argc, char* argv[]) {
 
     stopEventManager();
     switchu::daemon::net_keepalive::stopPolling();
+    switchu::daemon::playtime_trace::stop();
     stopControlCacheWorker();
     switchu::daemon::config_backup::stopDeferred();
     daemon::menu_la::terminate();
