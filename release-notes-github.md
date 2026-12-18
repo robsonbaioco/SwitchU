@@ -1,25 +1,29 @@
-# SwitchU 2.16.2
+# SwitchU 2.17.0
 
-If HOME crashes while a game is suspended, it now comes back by itself instead of leaving a black screen.
+HOME and boot no longer freeze while the network service takes its time, and Send logs now carries what is needed to look into play time and sys-clk.
 
 ## English
 
-When the menu died above a suspended game, the daemon would not start it again until the game was closed: the screen stayed black, with the game paused behind it. One known cause is a GPU fault on the way back to HOME, the same family as the 2.13.2 report where the menu closed by itself with a game suspended. Both fixes come from [OmniLaunch](https://github.com/ncarvalho99/omnilaunch).
+The network status check could hold for up to 27 seconds. It ran on the daemon's main loop, where the HOME button and sleep waited behind it, and at boot on the menu's drawing loop: one log shows the menu frozen for 24 and 27 seconds.
 
-- **The menu comes back above a suspended game.** If HOME closes unexpectedly while a game is suspended, the daemon starts it again, and the game stays suspended where you left it.
-- **A GPU fault no longer kills the menu on the spot.** Once the graphics queue reports an error, every later call on it is skipped. That includes the calls made while shutting down, because any of them would abort the menu without writing a line. The menu leaves its drawing loop, saves, and exits cleanly, and the daemon relaunches it. The log says where the fault was seen (`[gpu-fault]`).
+- **No more long freezes waiting on the network.** The daemon and the menu now ask on a thread of their own. Any answer slower than one second is logged (`[net]`, `[net-probe]`).
+- **No false "still awake" after a real sleep.** The sleep trace restarts its deadline on the first pass after waking.
+- **Play time while asleep is now measured.** A console left asleep for a week with a game open gained about 166 hours of play time. When a game loses focus, the log says how long it stayed in front awake and asleep, and whether the system's play time grew with the sleep (`[playtime-trace]`). This release only measures; the fix waits on that result. Hours already counted stay in the system's records.
+- **Send logs includes sys-clk.** If sys-clk is installed, the zip carries its `config.ini`, the end of its log, its version and the console model, to look into the slow menu in handheld mode and, later, per-game clocks. The confirmation says so before sending.
 
-The 2.16.1 restore screen and this fix have not run on a console yet. If the menu closes by itself, send the logs from Settings > System.
+None of this has run on a console yet. To help: with a game on screen, sleep for more than 5 minutes, wake, press HOME, wait a few seconds and send the logs from Settings > System.
 
 ---
 
 ## Português
 
-Se o HOME cair com um jogo suspenso, ele agora volta sozinho em vez de deixar a tela preta.
+O HOME e o início não travam mais enquanto o serviço de rede demora, e o Enviar logs agora leva o que falta para investigar o tempo de jogo e o sys-clk.
 
-Quando o menu morria por cima de um jogo suspenso, o daemon não o abria de novo até o jogo ser fechado: a tela ficava preta, com o jogo pausado por trás. Uma causa conhecida é uma falha da GPU na volta ao HOME, da mesma família do relato da 2.13.2 em que o menu fechou sozinho com um jogo suspenso. As duas correções vêm do [OmniLaunch](https://github.com/ncarvalho99/omnilaunch).
+A consulta do estado da rede podia segurar a resposta por até 27 segundos. Ela rodava no laço principal do daemon, onde o botão HOME e a suspensão esperavam atrás dela, e, no início, no laço de desenho do menu: um log mostra o menu congelado por 24 e 27 segundos.
 
-- **O menu volta por cima de um jogo suspenso.** Se o HOME fechar sem querer com um jogo suspenso, o daemon o abre de novo, e o jogo continua suspenso onde você parou.
-- **Uma falha da GPU não derruba mais o menu na hora.** Depois que a fila gráfica acusa erro, toda chamada seguinte a ela é pulada, inclusive as do encerramento, porque qualquer uma delas abortaria o menu sem escrever uma linha. O menu sai do laço de desenho, salva e fecha direito, e o daemon o abre de novo. O log diz onde a falha foi vista (`[gpu-fault]`).
+- **Sem travadas longas esperando a rede.** O daemon e o menu agora perguntam numa thread própria. Toda resposta que passa de um segundo fica no log (`[net]`, `[net-probe]`).
+- **Sem "still awake" falso depois de uma suspensão de verdade.** O rastreio da suspensão reinicia o prazo na primeira passada depois de acordar.
+- **O tempo de jogo durante a suspensão agora é medido.** Um console que ficou uma semana suspenso com um jogo aberto somou cerca de 166 horas de jogo. Quando um jogo perde o foco, o log diz quanto tempo ele ficou na frente acordado e dormindo, e se o tempo de jogo do sistema cresceu junto com o sono (`[playtime-trace]`). Esta versão só mede; a correção espera esse resultado. As horas já somadas continuam no registro do sistema.
+- **O Enviar logs inclui o sys-clk.** Se o sys-clk estiver instalado, o zip leva o `config.ini`, o fim do log, a versão dele e o modelo do console, para investigar o menu lento no modo portátil e, mais tarde, o clock por jogo. A confirmação avisa antes de enviar.
 
-A tela de restauração da 2.16.1 e esta correção ainda não rodaram num console. Se o menu fechar sozinho, envie os logs em Configurações > Sistema.
+Nada disso rodou num console ainda. Para ajudar: com um jogo na tela, suspenda por mais de 5 minutos, acorde, aperte HOME, espere alguns segundos e envie os logs em Configurações > Sistema.

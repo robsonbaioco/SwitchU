@@ -308,8 +308,18 @@ Raw-tick hardware traces of launch and HOME-return can be summarized with
 
 ## Known issues
 
-As of 2.16.2. Each one is tracked as an issue with what is known so far and what
+As of 2.17.0. Each one is tracked as an issue with what is known so far and what
 it would take to close it.
+
+- **Play time can count the time the console sleeps.** Three games (all
+  unofficial ports so far) gained 27 to 166 hours while the console slept with
+  them open. The likely cause is that SwitchU puts the console to sleep without
+  taking focus from the game. 2.17.0 logs whether the system counts the sleep
+  (`[playtime-trace]`); the fix comes after that result. Hours already counted
+  stay in the system's records.
+- **The menu runs at about 15 fps in handheld mode with the GPU at 230 MHz.**
+  It reaches 30 fps at 460 MHz. If a sys-clk profile lowers HOME's GPU clock,
+  that is the likely cause; from 2.17.0 Send logs includes the sys-clk settings.
 
 - **A CNX pack update erases SwitchU's settings and turns the launcher off.**
   The pack empties `/config` and deletes the HOME override on purpose. The

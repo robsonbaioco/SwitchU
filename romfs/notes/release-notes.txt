@@ -1,8 +1,10 @@
-HOME recovery
-- If HOME closes unexpectedly while a game is suspended, it comes back by itself; the game stays suspended.
-- A graphics fault makes the menu exit cleanly and restart, instead of crashing on the spot.
+Fewer freezes
+- HOME and boot no longer freeze while the network service is slow to answer.
+- Logs now measure whether sleep counts as play time.
+- Send logs includes the sys-clk settings, if installed.
 --pt-BR--
 
-Recuperação do HOME
-- Se o HOME fechar sem querer com um jogo suspenso, ele volta sozinho; o jogo continua suspenso.
-- Uma falha gráfica faz o menu fechar direito e reabrir, em vez de cair na hora.
+Menos travadas
+- O HOME e o início não travam mais quando o serviço de rede demora a responder.
+- O log agora mede se a suspensão conta como tempo de jogo.
+- O Enviar logs inclui as configurações do sys-clk, se instalado.
